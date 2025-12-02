@@ -3,6 +3,9 @@ import logging
 import sys
 from typing import Optional
 
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+
 from arxiv_mcp import ArxivMCPClient, ArxivMCPServer
 from arxiv_mcp.utils import setup_logging
 
@@ -12,16 +15,51 @@ async def run_server():
     logger = logging.getLogger(__name__)
 
     try:
-        server = ArxivMCPServer()
+        # Create MCP server
+        server = Server("arxiv-mcp-server")
+        arxiv_server = ArxivMCPServer()
+        
+        # Register tools
+        tools = arxiv_server.get_tools()
+        for tool in tools:
+            @server.call_tool()
+            async def call_tool(name: str, arguments: dict) -> list:
+                if name == "search_arxiv":
+                    result = await arxiv_server.search_arxiv(**arguments)
+                    return [{"type": "text", "text": str(result)}]
+                elif name == "search_by_author":
+                    result = await arxiv_server.search_by_author(**arguments)
+                    return [{"type": "text", "text": str(result)}]
+                elif name == "search_by_category":
+                    result = await arxiv_server.search_by_category(**arguments)
+                    return [{"type": "text", "text": str(result)}]
+                elif name == "get_recent_papers":
+                    result = await arxiv_server.get_recent_papers(**arguments)
+                    return [{"type": "text", "text": str(result)}]
+                elif name == "compare_papers":
+                    result = await arxiv_server.compare_papers(**arguments)
+                    return [{"type": "text", "text": str(result)}]
+                elif name == "export_papers":
+                    result = await arxiv_server.export_papers(**arguments)
+                    return [{"type": "text", "text": str(result)}]
+                elif name == "find_related_papers":
+                    result = await arxiv_server.find_related_papers(**arguments)
+                    return [{"type": "text", "text": str(result)}]
+                elif name == "analyze_trends":
+                    result = await arxiv_server.analyze_trends(**arguments)
+                    return [{"type": "text", "text": str(result)}]
+                else:
+                    raise ValueError(f"Unknown tool: {name}")
+
+        @server.list_tools()
+        async def list_tools() -> list:
+            return tools
+
         logger.info("Starting arXiv MCP server...")
-
-        # Server implementation would go here
-        # For now, we'll just show that it's ready
-        logger.info("arXiv MCP server is ready!")
-
-        # Keep server running
-        while True:
-            await asyncio.sleep(1)
+        
+        # Run server with stdio transport
+        async with stdio_server() as (read_stream, write_stream):
+            await server.run(read_stream, write_stream, server.create_initialization_options())
 
     except KeyboardInterrupt:
         logger.info("Server stopped by user")
@@ -181,7 +219,8 @@ Examples:
 async def main():
     """Main entry point."""
     if len(sys.argv) < 2:
-        await test_client()
+        # Default to running MCP server for stdio
+        await run_server()
         return
 
     command = sys.argv[1].lower()
